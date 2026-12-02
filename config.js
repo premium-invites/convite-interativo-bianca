@@ -27,10 +27,10 @@ window.CONFIG = {
     numero: "", // DDI + DDD + número, APENAS DÍGITOS, ex.: 5588999999999
     mensagem: "Olá! Gostaria de confirmar minha presença."
   },
-  mapa: "", // URL completa do Google Maps
+  mapa: "https://www.google.com/maps/place/Recanto+Alicy+Eventos/@-25.5468157,-49.1145977,17z/data=!3m1!4b1!4m6!3m5!1s0x94dce3e14dfd943b:0x8294e83a6c4a92b4!8m2!3d-25.5468157!4d-49.1145977!16s%2Fg%2F11y44j0znt?hl=pt-BR&entry=ttu&g_ep=EgoyMDI2MTEyMy4wIKXMDSoASAFQAw%3D%3D", // URL completa do Google Maps
   contatoStudio: {
-    numero: "", // WhatsApp do estúdio para o pop-up Info
-    mensagem: "Olá! Quero conhecer os convites da Premium Invites."
+    numero: "+5588988692212", // WhatsApp do estúdio para o pop-up Info
+    mensagem: "Olá! vim pelo convite da Bianca e gostaria de conhecer os convites da Premium Invites."
   },
   album: {
     ativo: false, // true APENAS quando o álbum tiver sido contratado
