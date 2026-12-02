@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
   <meta name="theme-color" content="#192638">
   <title>Lista de presença | 15 anos de Bianca</title>
   <style>
@@ -37,7 +38,7 @@
     .yes{color:#abefc6;font-weight:700}.no{color:#ffb3b3;font-weight:650}
     #notice{border-radius:11px;background:#415675;color:#fff;padding:11px 13px;margin:14px 0;font-size:13px}
     #notice[data-error=true]{background:#663c49}
-    #loginCard{max-width:540px}
+    #accessCard{max-width:540px}
     .fine{font-size:12px;color:var(--muted)}
     .top{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
     [hidden]{display:none!important}
@@ -48,18 +49,14 @@
 <main>
   <header class="top">
     <div><h1>Lista de presença</h1><p id="eventName">Premium Invites Studio • Painel privado da cliente</p></div>
-    <button type="button" id="signout" class="secondary" hidden>Sair</button>
+    <span class="fine">Painel privado • acesso por link exclusivo</span>
   </header>
   <p id="notice" role="status" aria-live="polite" hidden></p>
-  <section class="card" id="loginCard">
-    <h2>Entrar na lista</h2>
-    <p>Informe o e-mail autorizado pela Premium Invites. Você receberá um link para entrar sem senha.</p>
-    <form id="loginForm">
-      <label for="email">Seu e-mail</label>
-      <input type="email" id="email" autocomplete="email" required placeholder="seuemail@exemplo.com">
-      <div class="toolbar"><button type="submit" id="sendLink">Enviar link de acesso</button></div>
-    </form>
-    <p class="fine">O link só permite visualizar o evento se o seu e-mail estiver autorizado no Supabase.</p>
+  <section class="card" id="accessCard" hidden>
+    <h2>Este painel precisa do link exclusivo</h2>
+    <p>Abra o endereço completo que a Premium Invites compartilhou com você.
+    O link contém uma chave privada de acesso; não é necessário informar e-mail ou senha.</p>
+    <p class="fine">Por segurança, evite encaminhar esse endereço a outras pessoas.</p>
   </section>
   <section class="card" id="dashboard" hidden>
     <h2>Resumo das confirmações</h2>
@@ -92,14 +89,13 @@
   </section>
 </main>
 <script src="config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.0/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script>
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const c = window.CONFIG?.confirmacao || {};
-  let client, session = null, registros = [];
+  let painelToken = '', registros = [];
   const fmt = x => x ? new Date(x).toLocaleString('pt-BR') : '';
   const show = (id, yes) => { $(id).hidden = !yes; };
   function note(message, error=false) {
@@ -112,32 +108,32 @@
       /^[a-z0-9][a-z0-9-]{2,79}$/.test(c.eventoId || ''); }
     catch { return false; }
   }
-  function setLogin(logged) {
-    show('loginCard', !logged);
-    show('dashboard', logged);
-    show('signout', logged);
+  function setAccess(granted) {
+    show('accessCard', !granted);
+    show('dashboard', granted);
   }
   async function api(action) {
-    if (!session?.access_token) throw Error('Você precisa entrar com seu e-mail.');
-    const url = new URL(`/functions/v1/${encodeURIComponent(c.funcao || 'rsvp')}`, c.supabaseUrl);
-    const res = await fetch(url, {
-      method:'POST', cache:'no-store',
-      headers: { 'Content-Type':'application/json', apikey:c.supabasePublishableKey,
-        Authorization:`Bearer ${session.access_token}` },
-      body:JSON.stringify({action, eventoId:c.eventoId})
-    });
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw Error(body.error || `Falha HTTP ${res.status}.`);
-    return body;
+    if (!/^[0-9a-f]{64}$/.test(painelToken))
+      throw Error('O link privado está incompleto.');
+    const url = new URL('/functions/v1/' + encodeURIComponent(c.funcao || 'rsvp'), c.supabaseUrl);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20000);
+    try {
+      const res = await fetch(url, {
+        method:'POST', cache:'no-store', signal: controller.signal,
+        headers: { 'Content-Type':'application/json', apikey:c.supabasePublishableKey },
+        body:JSON.stringify({action, eventoId:c.eventoId, painelToken})
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw Error(body.error || 'Falha HTTP ' + res.status + '.');
+      return body;
+    } finally { clearTimeout(timeout); }
   }
   async function load() {
     const btn = $('reload');
     btn.disabled = true;
     note('Consultando lista atualizada...');
     try {
-      const { data, error } = await client.auth.getSession();
-      if (error || !data.session) throw Error('Sua sessão expirou. Entre novamente pelo e-mail.');
-      session = data.session;
       const result = await api('listar');
       registros = result.registros || [];
       $('lastUpdate').textContent = 'Consultada em: ' + fmt(result.atualizadoEm);
@@ -146,7 +142,7 @@
       return true;
     } catch (err) {
       note(err.message || 'Erro ao consultar lista.', true);
-      if (/sessão expirou/i.test(err.message)) setLogin(false);
+      if (/link privado|incompleto|não autorizado/i.test(err.message || '')) setAccess(false);
       return false;
     } finally { btn.disabled = false; }
   }
@@ -218,43 +214,33 @@
     finally{btn.disabled=false}
   }
   async function init() {
-    if (!configured()) {note('Painel não configurado. Preencha o bloco confirmacao no config.js.',true);return}
-    if (!window.supabase?.createClient) {
-      note('Não foi possível carregar a biblioteca Supabase. Verifique sua internet.',true);return;
+    if (!configured()) {
+      setAccess(false);
+      note('Painel não configurado. Confira a URL e a chave pública no config.js.',true);
+      return;
     }
-    $('eventName').textContent=`Premium Invites Studio • ${window.CONFIG?.nome || c.eventoId}`;
-    client=window.supabase.createClient(c.supabaseUrl,c.supabasePublishableKey,{
-      auth:{detectSessionInUrl:true,persistSession:true,autoRefreshToken:true}
-    });
-    $('loginForm').addEventListener('submit',async e=>{
-      e.preventDefault();const btn=$('sendLink');btn.disabled=true;
-      try{
-        const email=$('email').value.trim();
-        const {error}=await client.auth.signInWithOtp({
-          email, options:{emailRedirectTo:location.origin+location.pathname}
-        });
-        if(error)throw error;
-        note('Se o e-mail estiver habilitado, um link de acesso foi enviado. Confira a caixa de entrada.');
-      }catch(err){note('Não foi possível enviar o link: '+err.message,true)}
-      finally{btn.disabled=false}
-    });
-    $('signout').addEventListener('click',async()=>{
-      await client.auth.signOut();session=null;registros=[];setLogin(false);note('Você saiu do painel.');
-    });
+    $('eventName').textContent='Premium Invites Studio • ' + (window.CONFIG?.nome || c.eventoId);
     $('reload').addEventListener('click',load);
     $('search').addEventListener('input',filterRows);
     $('filter').addEventListener('change',filterRows);
     $('csv').addEventListener('click',async()=>{if(await load()) exportCSV()});
     $('xlsx').addEventListener('click',async()=>{if(await load()) await exportXLSX()});
-    client.auth.onAuthStateChange((_event,newSession)=>{
-      session=newSession;
-      setLogin(Boolean(newSession));
-      // Evitar operações assíncronas do banco dentro do callback Auth.
-    });
-    const {data,error}=await client.auth.getSession();
-    if(error) note('Não foi possível recuperar a sessão: '+error.message,true);
-    if(data.session){session=data.session;setLogin(true);await load()}
-    else setLogin(false);
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const fromLink = fragment.get('chave') || '';
+    const storeKey = 'premium-painel-v1-' + c.eventoId;
+    let candidate = fromLink;
+    if (!candidate) {
+      try { candidate=sessionStorage.getItem(storeKey) || ''; } catch {}
+    }
+    if (!/^[0-9a-f]{64}$/.test(candidate)) {
+      setAccess(false);
+      note('O endereço aberto não contém a chave privada. Use o link completo recebido.',true);
+      return;
+    }
+    painelToken=candidate;
+    try { sessionStorage.setItem(storeKey,painelToken); } catch {}
+    setAccess(true);
+    await load();
   }
   init().catch(err=>note('Erro no painel: '+err.message,true));
 })();
