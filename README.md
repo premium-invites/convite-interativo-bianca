@@ -1,47 +1,77 @@
-# PREMIUM INVITES STUDIO — MASTER v1.3
+# PREMIUM INVITES STUDIO — MASTER v1.4.1 (RSVP + áudio iPhone)
 
-**Correção estrutural do preview para os repositórios publicados pelo GitHub Pages (Deploy from a branch).**
+**Esta versão foi criada a partir dos cinco arquivos originais v1.3 enviados nesta conversa.**
+Ela preserva a engine do convite, a edição de hotspots em `?editor=1` e o preview automático do WhatsApp via Jekyll, acrescentando uma confirmação opcional de presença com lista no Supabase.
 
-## Por que mudou?
+## Escolha do modo: uma linha no `config.js`
 
-A versão v1.2 usava `.github/workflows/publicar-pages.yml` e uma Action. Alguns repositórios foram enviados sem a pasta `.github`, então o HTML foi publicado sem as tags `og:image` e `og:url` e o WhatsApp não encontrava a imagem.
-
-Na v1.3 o próprio **GitHub Pages (Jekyll)** substitui `{{ site.url }}` e `{{ site.baseurl }}` no `index.html` durante a publicação. Isso produz URLs absolutas para a imagem a partir do repositório: você **não edita o index.html** nem precisa de GitHub Actions. Esta solução **exige** publicar por `Deploy from a branch` com Jekyll ativado; não funciona para páginas servidas sem processamento Jekyll ou com `.nojekyll`.
-
-## Fluxo para CADA novo convite
-
-1. Crie um novo repositório público na conta `premium-invites` (exemplo: `convite-interativo-maria-clara`).
-2. Extraia o ZIP e envie **o conteúdo de dentro da pasta Master**, não a pasta pai inteira. A raiz do novo repositório precisa conter diretamente `index.html`, `config.js`, `_config.yml`, `assets/`.
-3. Abra o `config.js`, mude os dados da cliente, links e posições. Não há nome de repositório no config.
-4. Troque as artes em `assets/`, especialmente `assets/preview-whatsapp.jpg` com **JPEG real de 1200 × 630 px** (a extensão precisa continuar `.jpg`).
-5. **Settings > Pages > Build and deployment > Source = Deploy from a branch**; Branch = `main`; Folder = `/(root)`; Save. Não use GitHub Actions para esta versão.
-6. Aguarde a publicação aparecer como concluída nas ações de Pages do GitHub (o build pode levar alguns instantes).
-7. Envie `https://premium-invites.github.io/NOME-DO-REPOSITORIO/` pelo WhatsApp.
-8. Se o WhatsApp mostrar a prévia anterior em cache, tente o mesmo link com `?v=2` ou `?v=3`.
-
-## Como verificar se deu certo
-
-Abra o convite publicado no computador, use `Ctrl+U` (Ver código-fonte) e procure `og:image`.
-O **HTML publicado** deve ter:
-
-```
-<meta property="og:image" content="https://premium-invites.github.io/convite-interativo-maria-clara/assets/preview-whatsapp.jpg">
+```js
+confirmacao: {
+  usarListaSupabase: false, // WhatsApp (padrão, não precisa de Supabase)
+  // ...ou true para abrir o formulário com lista no Supabase
+}
 ```
 
-O valor deve ter um endereço **HTTPS real**. Se aparecer literalmente `{{ foto_social }}`, o Jekyll não processou o HTML: confirme a fonte de publicação e que `.nojekyll` não existe no repositório.
+- **`false`**: o botão **Confirmar presença** continua indo para o WhatsApp configurado em `whatsapp`.
+- **`true`**: o mesmo botão abre um formulário no tema do convite. O visitante cadastra nome e resposta; ao retornar no mesmo navegador, visualiza seu registro e pode alterar **apenas** Sim/Não, conforme a configuração e as regras do evento no banco.
+- A cliente utiliza `painel-confirmacoes.html` e entra com link de autenticação por e-mail para consultar e baixar a lista. Exportações **Excel (.xlsx)** e **CSV**.
 
-A arte deve abrir sozinha ao acessar `https://premium-invites.github.io/NOME-DO-REPOSITORIO/assets/preview-whatsapp.jpg`.
+**Primeiro acesso:** quando `true`, você precisa instalar a estrutura SQL e a Edge Function no Supabase e configurar o `eventoId`, a URL e a chave **pública** no `config.js`. Trocar apenas o booleano sem preparar o banco não ativa o serviço.
 
-## O que não muda
+## Conteúdo do ZIP
 
-- O motor `index.html` do convite, exceto pela introdução do cabeçalho de prévia.
-- Editor `?editor=1`, botões invisíveis e Liquid Glass configuráveis no `config.js`.
-- Pasta `album/`: V6 do Master v1.2.1 com correção de upload iPhone.
-- Dados do convidado e links controlados pelo `config.js`.
+| Caminho | Para que serve |
+|---|---|
+| `index.html` | Engine original v1.3 com encaminhamento do botão Confirmar para o RSVP/WhatsApp |
+| `config.js` | Parâmetros do convite e do RSVP (`true`/`false`) |
+| `_config.yml` | Configuração Jekyll original, preservada |
+| `rsvp.js` | Formulário e reconhecimento do navegador |
+| `rsvp.css` | Estilo da janela RSVP com cores do tema |
+| `painel-confirmacoes.html` | Painel privado da cliente, busca e download Excel/CSV |
+| `supabase/sql/01-estrutura-rsvp.sql` | Tabelas, RLS e limite de acesso |
+| `supabase/sql/02-configurar-evento-exemplo.sql` | Modelo para cadastrar evento e e-mail autorizado |
+| `supabase/functions/rsvp/index.ts` | Backend de registro, consulta individual, alteração e painel |
+| `supabase/config.toml` | Configuração para Edge Function (verify_jwt=false) |
+| `documentacao/RSVP-INSTALACAO.md` | Guia completo de instalação e testes |
+| `documentacao/RSVP-SEGURANCA-E-LIMITES.md` | Limites reais do reconhecimento por navegador |
+| `documentacao/AUDIO-IPHONE.md` | Orientações de formato real, conversão, teste e limitações do Safari/Brave |
+| `tests/verificar-audio.py` | Valida o cabeçalho e extensão do áudio quando você adicionar `assets/` |
+| `VERSAO.json` | Identificação da versão |
 
-## Observações importantes
+**As pastas `assets/` e `album/` não foram enviadas por você neste pedido** e, portanto, não estão incluídas neste ZIP. Mantenha essas pastas do seu Master completo. **Não substitua uma página `index.html` já personalizada de um cliente sem revisar as diferenças.**
 
-- O título do card é derivado **do nome do repositório**, não do `config.js`. Mantenha o nome do repositório reconhecível. A arte 1200 × 630 já mostra todos os dados do evento.
-- O `config.js` **não** pode gerar tags OG por conta própria: os leitores do WhatsApp não executam JS da página.
-- As regras do Supabase continuam separadas por `eventoId` no SQL. As permissões de teste/anônimas não são adequadas para fotos privadas.
-- Se você usa domínio próprio ou Actions, o processo precisa de adaptação; não suponha que o padrão funcione sem o Jekyll.
+## Música no iPhone (corrigido nesta versão)
+
+- O toque na carta solicita **música e vídeo na mesma interação**, sem esperar a música terminar de carregar para abrir o convite.
+- Se o navegador bloquear a música, o convidado verá **“🎵 Toque para ouvir a música”** e poderá ativá-la manualmente. Pausar a música não interrompe o vídeo.
+- O caminho de exemplo no `config.js` agora é `assets/musica.m4a`, mas **o arquivo não está neste ZIP**. Coloque ali um **M4A real com AAC-LC**, ou altere o caminho para um **MP3 realmente codificado em MP3**.
+- Apenas trocar a extensão do arquivo não converte o áudio. Consulte `documentacao/AUDIO-IPHONE.md` antes de publicar.
+- Isso não garante reprodução em todos os dispositivos; é necessário testar no **Safari e Brave de um iPhone real**.
+
+## Ordem de instalação
+
+1. Extraia o ZIP no computador e revise os novos arquivos.
+2. Faça backup do Master anterior. Junte os arquivos da versão v1.4.1 às pastas `assets/` e `album/` que você já possui.
+3. Leia `documentacao/RSVP-INSTALACAO.md` para preparar o banco e a função no Supabase; não aplique SQL às cegas.
+4. No `config.js`, informe a URL e a chave **publishable** do seu projeto, além de um `eventoId` exclusivo para a festa.
+5. Defina `usarListaSupabase: true` no convite que utilizará lista; use `false` para WhatsApp.
+6. Publique o site com **GitHub Pages → Deploy from a branch → main → /(root)**, usando Jekyll (sem `.nojekyll`).
+7. Teste a confirmação no navegador, a alteração de resposta, o login da cliente e a exportação em dispositivos reais.
+
+## O que foi preservado
+
+- Cabeçalho Jekyll com `og:image`, `og:url`, `twitter:card`, e imagem WhatsApp **1200 × 630 JPEG**.
+- Editor de áreas `?editor=1`, posições e aparências de botões.
+- Música e vídeo: correção da inicialização no primeiro toque, fallback de áudio para iPhone e caminho M4A recomendado; Info, Pix, presentes, manual e demais botões preservados.
+- O suporte do álbum/Supabase de fotografias existente permanece **independente** do RSVP.
+
+## Avisos de segurança e operação
+
+- **Nunca** coloque `service_role`, `sb_secret_...` ou qualquer segredo no `config.js`, HTML, repositório público ou URL.
+- O painel exige autenticação **e** um e-mail autorizado especificamente para o evento no banco.
+- O token do convidado é aleatório e fica apenas no `localStorage`; no banco fica somente seu hash.
+- O controle é **por navegador/perfil**, não garante uma confirmação por pessoa em múltiplos navegadores/dispositivos.
+- O banco é a autoridade para `permitir_alterar` e `max_acompanhantes`. Configurações de interface no JS devem corresponder ao SQL do evento.
+- Testes de sintaxe e estrutura podem ser feitos localmente, mas **a integração real só estará validada depois do deploy/teste no Supabase e GitHub Pages**.
+
+**Sem publicações automáticas:** este pacote é somente para download e revisão antes de você subir ao GitHub.

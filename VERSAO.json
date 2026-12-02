@@ -1,7 +1,7 @@
 {
   "produto": "Premium Invites Studio",
-  "versao": "1.3.0",
-  "titulo": "Preview automático via GitHub Pages Jekyll, sem GitHub Actions",
+  "versao": "1.4.1",
+  "titulo": "Master v1.4.1: RSVP Supabase e correção de áudio para Safari/Brave iPhone",
   "preview": {
     "imagem": "assets/preview-whatsapp.jpg",
     "dimensoes": "1200x630",
@@ -10,5 +10,25 @@
   },
   "convite": "Editor v1.1: botões e áreas de clique invisíveis",
   "album": "V6 com fallback WebP/JPEG para iPhone (v1.2.1)",
-  "observacao": "O WhatsApp lê o HTML final, não o config.js. Este Master insere tags OG durante o build Jekyll."
+  "observacao": "O WhatsApp lê o HTML final, não o config.js. Este Master insere tags OG durante o build Jekyll.",
+  "rsvp": {
+    "config": "confirmacao.usarListaSupabase",
+    "frontend": [
+      "rsvp.js",
+      "rsvp.css"
+    ],
+    "cliente": "painel-confirmacoes.html",
+    "backend": [
+      "supabase/functions/rsvp/index.ts",
+      "supabase/sql/01-estrutura-rsvp.sql",
+      "supabase/sql/02-configurar-evento-exemplo.sql"
+    ],
+    "status": "Arquivos preparados para instalação; não foram publicados nem testados contra banco real"
+  },
+  "audio_iphone": {
+    "inicio": "music.play() e video.play() acionados no mesmo toque da carta, sem bloquear abertura",
+    "padrao": "assets/musica.m4a (AAC-LC real)",
+    "fallback": "Botão Toque para ouvir a música se o navegador bloquear",
+    "aviso": "Sem assets/ no ZIP; áudio real deve ser fornecido e validado em iPhone"
+  }
 }

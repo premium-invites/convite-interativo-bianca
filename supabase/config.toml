@@ -1,0 +1,5 @@
+# Inclua este bloco no supabase/config.toml existente se o seu projeto já possui um.
+# Se usar deploy pelo Dashboard, desative "Verify JWT" para esta função.
+# A função autentica painel via Supabase Auth e controla convidados por token.
+[functions.rsvp]
+verify_jwt = false
