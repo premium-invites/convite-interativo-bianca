@@ -42,7 +42,7 @@ window.CONFIG = {
   // Os dados do banco e a autorização da cliente são configurados separadamente
   // no Supabase (consulte documentacao/RSVP-INSTALACAO.md).
   confirmacao: {
-    usarListaSupabase: false,  // TROQUE APENAS ESTE true/false PARA ALTERNAR O MODO
+    usarListaSupabase: true,  // TROQUE APENAS ESTE true/false PARA ALTERNAR O MODO
     eventoId: "convite-bianca-05-03",  // deve corresponder a rsvp_eventos.evento_id
     supabaseUrl: "",            // https://SEU-PROJETO.supabase.co
     supabasePublishableKey: "", // chave pública sb_publishable_... (NUNCA secret/service_role)
