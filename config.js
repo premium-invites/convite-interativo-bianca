@@ -17,9 +17,9 @@
    =========================================================================== */
 window.CONFIG = {
   // 1. IDENTIDADE DO EVENTO
-  nome: "Nome da Cliente",
+  nome: "Bianca",
   idade: "XV",
-  dataEvento: "2027-07-03T19:30:00-03:00", // ISO com fuso do local do evento
+  dataEvento: "2027-03-05T18:30:00-03:00", // ISO com fuso do local do evento
   local: "Nome do espaço",
 
   // 2. CONTATOS E LINKS (substituir os exemplos, não reutilizar dados de clientes)
@@ -41,8 +41,8 @@ window.CONFIG = {
   // INFO é SEMPRE ATIVO por padrão e não precisa estar aqui.
   funcionalidades: {
     carta: true,
-    video: false,       // requer assets/video.mp4
-    musica: false,      // requer assets/musica.mp3
+    video: true,       // requer assets/video.mp4
+    musica: true,      // requer assets/musica.mp3
     confirmar: true,
     localizacao: true,
     manual: true,
