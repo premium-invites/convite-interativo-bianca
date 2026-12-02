@@ -41,20 +41,27 @@ window.CONFIG = {
   // false = confirmação tradicional por WhatsApp; true = formulário e lista Supabase.
   // Os dados do banco e a autorização da cliente são configurados separadamente
   // no Supabase (consulte documentacao/RSVP-INSTALACAO.md).
-  confirmacao: {
-    usarListaSupabase: true,  // TROQUE APENAS ESTE true/false PARA ALTERNAR O MODO
-    eventoId: "convite-bianca-05-03",  // deve corresponder a rsvp_eventos.evento_id
-    supabaseUrl: "",            // https://SEU-PROJETO.supabase.co
-    supabasePublishableKey: "", // chave pública sb_publishable_... (NUNCA secret/service_role)
-    funcao: "rsvp",             // nome da Edge Function publicada no Supabase
-    painel: "painel-confirmacoes.html",
-    reconhecerNavegador: true, // FIXO nesta versão: token local por navegador/evento
-    bloquearNovoCadastro: true, // FIXO nesta versão: bloqueio de novo nome
-    permitirAlterarResposta: true,
-    permitirEditarNome: false, // FIXO nesta versão: nome imutável após confirmação
-    permitirAcompanhantes: false,
-    maxAcompanhantes: 0       // número adicional à pessoa titular, até 20; replicar no SQL
-  },
+  
+confirmacao: {
+  usarListaSupabase: true,
+
+  eventoId: "convite-bianca-05-03",
+
+  supabaseUrl: "https://fzmwqtfcjxqmblraoxoc.supabase.co",
+
+  supabasePublishableKey: "sb_publishable_jahCYyiTSKOCXw9vhEwfkA_oizjGWw5",
+
+  funcao: "rsvp",
+  painel: "painel-confirmacoes.html",
+
+  reconhecerNavegador: true,
+  bloquearNovoCadastro: true,
+  permitirAlterarResposta: true,
+  permitirEditarNome: false,
+
+  permitirAcompanhantes: false,
+  maxAcompanhantes: 0
+},
 
   // 4. ATIVAR OU DESATIVAR FUNÇÕES
   // INFO é SEMPRE ATIVO por padrão e não precisa estar aqui.
