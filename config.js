@@ -45,9 +45,9 @@ window.CONFIG = {
     musica: true,      // requer assets/musica.mp3
     confirmar: true,
     localizacao: true,
-    manual: true,
+    manual: false,
     dresscode: true,
-    presentes: true,
+    presentes: false,
     contagem: false,
     pix: false
   },
