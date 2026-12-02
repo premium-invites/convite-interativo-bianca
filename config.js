@@ -17,9 +17,9 @@
    =========================================================================== */
 window.CONFIG = {
   // 1. IDENTIDADE DO EVENTO
-  nome: "Nome da Cliente",
+  nome: "Bianca",
   idade: "XV",
-  dataEvento: "2027-07-03T19:30:00-03:00", // ISO com fuso do local do evento
+  dataEvento: "2027-03-05T19:30:00-03:00", // ISO com fuso do local do evento
   local: "Nome do espaço",
 
   // 2. CONTATOS E LINKS (substituir os exemplos, não reutilizar dados de clientes)
@@ -43,7 +43,7 @@ window.CONFIG = {
   // no Supabase (consulte documentacao/RSVP-INSTALACAO.md).
   confirmacao: {
     usarListaSupabase: false,  // TROQUE APENAS ESTE true/false PARA ALTERNAR O MODO
-    eventoId: "evento-exemplo-2027",  // deve corresponder a rsvp_eventos.evento_id
+    eventoId: "convite-bianca-05-03",  // deve corresponder a rsvp_eventos.evento_id
     supabaseUrl: "",            // https://SEU-PROJETO.supabase.co
     supabasePublishableKey: "", // chave pública sb_publishable_... (NUNCA secret/service_role)
     funcao: "rsvp",             // nome da Edge Function publicada no Supabase
@@ -60,13 +60,13 @@ window.CONFIG = {
   // INFO é SEMPRE ATIVO por padrão e não precisa estar aqui.
   funcionalidades: {
     carta: true,
-    video: false,       // requer assets/video.mp4
-    musica: false,      // requer assets/musica.m4a ou MP3 real (ver AUDIO-IPHONE.md)
+    video: true,       // requer assets/video.mp4
+    musica: true,      // requer assets/musica.m4a ou MP3 real (ver AUDIO-IPHONE.md)
     confirmar: true,
     localizacao: true,
-    manual: true,
+    manual: false,
     dresscode: true,
-    presentes: true,
+    presentes: false,
     contagem: false,
     pix: false
   },
