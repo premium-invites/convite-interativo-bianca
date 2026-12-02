@@ -146,21 +146,91 @@ confirmacao: {
   // O editor ?editor=1 permite ARRASTAR e REDIMENSIONAR, depois COPIAR O CÓDIGO.
   // Nenhuma destas posições precisa ser alterada para os botões Glass automáticos.
   hotspots: {
-    confirm: {left:8,top:62,width:24,height:13.5},
-    map: {left:38,top:62,width:24,height:13.5},
-    gift: {left:68,top:62,width:24,height:13.5},
-    dress: {left:23,top:77,width:24,height:13.5},
-    manual: {left:53,top:77,width:24,height:13.5},
-    album: {left:38,top:80,width:24,height:13.5},
-    info: {left:44,top:91,width:12,height:6.75},
-    pix: {left:23,top:80,width:54,height:7},
-    voltarManual: {left:22,top:88,width:56,height:7},
-    voltarDress: {left:22,top:88,width:56,height:7},
-    voltarPresentes: {left:22,top:88,width:56,height:7},
-    contatoInfo: {left:17,top:78,width:66,height:10},
-    fecharInfo: {left:84,top:3,width:12,height:9},
-    contador: {left:20,top:46,width:60,height:9}
+  "confirm": {
+    "left": 14.09,
+    "top": 60.93,
+    "width": 18.67,
+    "height": 10.5
   },
+  "map": {
+    "left": 40.28,
+    "top": 60.93,
+    "width": 18.29,
+    "height": 10.5
+  },
+  "gift": {
+    "left": 68,
+    "top": 62,
+    "width": 24,
+    "height": 13.5
+  },
+  "dress": {
+    "left": 66.78,
+    "top": 60.94,
+    "width": 18.67,
+    "height": 10.82
+  },
+  "manual": {
+    "left": 53,
+    "top": 77,
+    "width": 24,
+    "height": 13.5
+  },
+  "info": {
+    "left": 43.43,
+    "top": 79.01,
+    "width": 12,
+    "height": 6.75
+  },
+  "album": {
+    "left": 38,
+    "top": 80,
+    "width": 24,
+    "height": 13.5
+  },
+  "pix": {
+    "left": 23,
+    "top": 80,
+    "width": 54,
+    "height": 7
+  },
+  "voltarManual": {
+    "left": 22,
+    "top": 88,
+    "width": 56,
+    "height": 7
+  },
+  "voltarDress": {
+    "left": 29.61,
+    "top": 90.03,
+    "width": 40.01,
+    "height": 5.39
+  },
+  "voltarPresentes": {
+    "left": 22,
+    "top": 88,
+    "width": 56,
+    "height": 7
+  },
+  "contatoInfo": {
+    "left": 39,
+    "top": 70.09,
+    "width": 52.39,
+    "height": 8.75
+  },
+  "fecharInfo": {
+    "left": 84,
+    "top": 3,
+    "width": 12,
+    "height": 9
+  },
+  "contador": {
+    "left": 20,
+    "top": 46,
+    "width": 60,
+    "height": 9
+  }
+},
 
   // 11. COMO APARECEM BOTÕES DENTRO DAS ARTES (Voltar/Pix/Contato)
   // Se a arte já tiver "Voltar" desenhado, deixe falso.
@@ -177,20 +247,20 @@ confirmacao: {
   // "utilitario" = botão simples visível (bom para "Voltar" e "Copiar Pix").
   // Você pode alterar cada valor AQUI ou pelo editor ?editor=1.
   aparenciaBotoes: {
-    confirm: "invisivel",
-    map: "invisivel",
-    gift: "invisivel",
-    dress: "invisivel",
-    manual: "invisivel",
-    album: "invisivel",
-    info: "invisivel",      // Sempre clicável
-    pix: "invisivel",
-    voltarManual: "invisivel",
-    voltarDress: "invisivel",
-    voltarPresentes: "invisivel",
-    contatoInfo: "invisivel",
-    fecharInfo: "invisivel"
-  },
+  "confirm": "invisivel",
+  "map": "invisivel",
+  "gift": "invisivel",
+  "dress": "invisivel",
+  "manual": "invisivel",
+  "album": "invisivel",
+  "info": "invisivel",
+  "pix": "invisivel",
+  "voltarManual": "invisivel",
+  "voltarDress": "invisivel",
+  "voltarPresentes": "invisivel",
+  "contatoInfo": "invisivel",
+  "fecharInfo": "glass"
+},
 
   // 13. TEXTOS
   textos: {
