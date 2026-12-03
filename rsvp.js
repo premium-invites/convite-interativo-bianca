@@ -61,7 +61,8 @@
               <label><input type="radio" name="attending" value="no"> Infelizmente não poderei participar</label>
             </fieldset>
             <div id="rsvpPeopleWrap" hidden>
-              <label for="rsvpPeople">Total de pessoas (incluindo você)</label>
+              <label for="rsvpPeople">Quantos acompanhantes você levará?</label>
+              <p class="rsvp-note">Selecione de 0 a 20 acompanhantes, além de você.</p>
               <select id="rsvpPeople"></select>
             </div>
             <button class="rsvp-primary" id="rsvpSave" type="submit">Salvar minha resposta</button>
@@ -157,13 +158,13 @@
     const select = get('#rsvpPeople', overlay);
     select.replaceChildren();
     const limit = config().permitirAcompanhantes ? Math.max(0, Math.min(20, Number(config().maxAcompanhantes) || 0)) : 0;
-    for (let n = 1; n <= 1 + limit; n++) {
+    for (let n = 0; n <= limit; n++) {
       const option = document.createElement('option');
       option.value = String(n);
-      option.textContent = `${n} ${n === 1 ? 'pessoa' : 'pessoas'}`;
+      option.textContent = n === 0 ? 'Nenhum acompanhante' : `${n} ${n === 1 ? 'acompanhante' : 'acompanhantes'}`;
       select.append(option);
     }
-    select.value = String(isEdit && attending ? state.registro.pessoas : 1);
+    select.value = String(isEdit && attending ? Math.max(0, state.registro.pessoas - 1) : 0);
     updatePeopleVisibility();
     if (!isEdit) name.focus({ preventScroll: true });
   }
@@ -178,8 +179,9 @@
     get('#rsvpGuestName', overlay).textContent = `Olá, ${rec.nome}!`;
     get('#rsvpChoice', overlay).textContent = rec.presente
       ? 'Sua resposta: Vou participar!' : 'Sua resposta: Não poderei participar.';
-    get('#rsvpCount', overlay).textContent = rec.presente && rec.pessoas > 1
-      ? `Total confirmado: ${rec.pessoas} pessoas.` : '';
+    const acomp = Math.max(0, Number(rec.pessoas || 1) - 1);
+    get('#rsvpCount', overlay).textContent = rec.presente
+      ? `${acomp} ${acomp === 1 ? 'acompanhante' : 'acompanhantes'} • Total: ${rec.pessoas} ${rec.pessoas === 1 ? 'pessoa' : 'pessoas'}.` : '';
     get('#rsvpEdit', overlay).hidden = config().permitirAlterarResposta === false;
   }
   async function refresh() {
@@ -207,7 +209,7 @@
       showMessage('Informe seu nome completo (2 a 90 caracteres).'); return;
     }
     const presente = get('input[name="attending"]:checked', overlay)?.value === 'yes';
-    const pessoas = presente ? Number(get('#rsvpPeople', overlay).value || 1) : 0;
+    const pessoas = presente ? 1 + Number(get('#rsvpPeople', overlay).value || 0) : 0;
     showMessage('');
     busy(true, existing ? 'Salvando sua alteração...' : 'Registrando sua resposta...');
     try {
