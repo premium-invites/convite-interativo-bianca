@@ -76,10 +76,10 @@
     </div>
     <div class="toolbar">
       <button id="reload" type="button" class="secondary">Atualizar lista</button>
-      <button id="xlsx" type="button">Baixar Excel (.xlsx)</button>
-      <button id="csv" type="button" class="secondary">Baixar CSV</button>
+      <button id="xlsx" type="button">Baixar relatório Excel (.xlsx)</button>
+      <button id="csv" type="button" class="secondary">CSV (dados brutos)</button>
     </div>
-    <p class="fine">Os downloads consultam a lista novamente e incluem todos os registros, independentemente dos filtros visuais.</p>
+    <p class="fine">Recomendado: relatório Excel formatado, com resumo e totalizações. O CSV é apenas uma alternativa técnica, sem visual de planilha. Os downloads incluem todos os registros.</p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Nome</th><th>Resposta</th><th>Acompanhantes</th><th>Total de pessoas</th><th>Registrado em</th><th>Alterado em</th></tr></thead>
@@ -196,21 +196,102 @@
     saveFile(new Blob(['\uFEFFsep=;\r\n'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),fileName('csv'));
   }
   async function exportXLSX() {
-    if (!window.ExcelJS) { note('Gerador de Excel não carregou. Use Baixar CSV.',true);return; }
+    if (!window.ExcelJS) {
+      note('A biblioteca Excel não carregou. Tente atualizar o painel ou use o CSV.',true);
+      return;
+    }
     const btn=$('xlsx');btn.disabled=true;
     try {
-      const workbook=new window.ExcelJS.Workbook(),sheet=workbook.addWorksheet('Presenças');
-      sheet.columns=[{header:'Nome',key:'nome',width:34},{header:'Confirmou presença',key:'status',width:23},
-        {header:'Acompanhantes',key:'acompanhantes',width:20},{header:'Total de pessoas',key:'pessoas',width:22},{header:'Criado em',key:'criado',width:22},
-        {header:'Atualizado em',key:'atualizado',width:22}];
-      for (const r of rowsForExport()) sheet.addRow(r);
-      sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
-      sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF223451'}};
-      sheet.autoFilter={from:'A1',to:'F1'};
-      const buffer=await workbook.xlsx.writeBuffer();
-      saveFile(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fileName('xlsx'));
-      note('Planilha Excel exportada.');
-    }catch(err){note('Falha ao exportar XLSX: '+err.message+'; use CSV.',true)}
+      const wb=new window.ExcelJS.Workbook();
+      wb.creator='Premium Invites Studio';
+      wb.title='Lista de presenças — '+String(window.CONFIG?.nome || c.eventoId);
+      wb.subject='Confirmações de presença';
+      const sh=wb.addWorksheet('Presenças',{views:[{state:'frozen',ySplit:9}]});
+      sh.columns=[
+        {key:'nome',width:36},{key:'resposta',width:23},
+        {key:'acompanhantes',width:20},{key:'total',width:22},
+        {key:'criado',width:23},{key:'atualizado',width:23}
+      ];
+      const navy='15243C', gold='EAD2A0', soft='F0E7D7';
+      const header=(row,start,end,value,fill,fontSize,fontColor)=>{
+        sh.mergeCells(start+row+':'+end+row);
+        const cell=sh.getCell(start+row);
+        cell.value=value;
+        cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+fill}};
+        cell.font={name:'Aptos Display',bold:true,size:fontSize,color:{argb:'FF'+fontColor}};
+        cell.alignment={vertical:'middle',horizontal:'left',indent:1};
+      };
+      sh.getRow(1).height=27;
+      sh.getRow(2).height=28;
+      sh.mergeCells('A1:F2');
+      const title=sh.getCell('A1');
+      title.value='PREMIUM INVITES  |  LISTA DE PRESENÇA';
+      title.font={name:'Aptos Display',bold:true,size:17,color:{argb:'FFFFFFFF'}};
+      title.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+navy}};
+      title.alignment={vertical:'middle',horizontal:'left',indent:1};
+      sh.getRow(3).height=27;
+      header(3,'A','F','Evento: '+String(window.CONFIG?.nome || c.eventoId),navy,12,gold);
+      const present=registros.filter(r=>r.presente);
+      const people=present.reduce((n,r)=>n+Number(r.pessoas||0),0);
+      const companions=present.reduce((n,r)=>n+Math.max(0,Number(r.pessoas||0)-1),0);
+      const labels=[['A','B','PESSOAS CONFIRMADAS',people],
+        ['C','D','ACOMPANHANTES',companions],
+        ['E','F','RESPOSTAS REGISTRADAS',registros.length]];
+      sh.getRow(5).height=26;sh.getRow(6).height=36;
+      for(const [colA,colB,label,total] of labels){
+        sh.mergeCells(colA+'5:'+colB+'5');
+        sh.mergeCells(colA+'6:'+colB+'6');
+        for(const row of [5,6]){
+          const cell=sh.getCell(colA+row);
+          cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+soft}};
+          cell.alignment={horizontal:'center',vertical:'middle'};
+        }
+        const lbl=sh.getCell(colA+'5');
+        lbl.value=label;
+        lbl.font={name:'Aptos',bold:true,size:10,color:{argb:'FF34445A'}};
+        const val=sh.getCell(colA+'6');
+        val.value=total;
+        val.font={name:'Aptos Display',bold:true,size:19,color:{argb:'FF'+navy}};
+      }
+      sh.getRow(8).height=28;
+      header(8,'A','F','CONFIRMAÇÕES  •  '+(registros.length-present.length)+' não comparecerão',navy,11,'FFFFFF');
+      const heads=['NOME COMPLETO','RESPOSTA','ACOMPANHANTES','TOTAL DE PESSOAS','CADASTRADO EM','ATUALIZADO EM'];
+      sh.getRow(9).values=heads;sh.getRow(9).height=31;
+      sh.getRow(9).eachCell(cell=>{
+        cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+navy}};
+        cell.font={name:'Aptos',bold:true,size:10,color:{argb:'FFFFFFFF'}};
+        cell.alignment={vertical:'middle',wrapText:true};
+      });
+      for(const [index,r] of registros.entries()){
+        const yes=r.presente===true;
+        const num=yes?Number(r.pessoas||1):0;
+        const row=sh.addRow([
+          String(r.nome||''), yes?'CONFIRMADO':'NÃO COMPARECERÁ',
+          yes?Math.max(0,num-1):0,num,
+          fmt(r.criado_em),fmt(r.atualizado_em)
+        ]);
+        row.height=25;
+        row.eachCell((cell,col)=>{
+          cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF'+(index%2?'E8EFF7':'F5F7FA')}};
+          cell.font={name:'Aptos',size:10,color:{argb:'FF263445'}};
+          cell.alignment={vertical:'middle',wrapText:col===1};
+          if(col===3||col===4)cell.alignment={vertical:'middle',horizontal:'center'};
+        });
+        const status=row.getCell(2);
+        status.fill={type:'pattern',pattern:'solid',fgColor:{argb:yes?'FFDBF2E7':'FFF0E7D7'}};
+        status.font={name:'Aptos',bold:true,size:10,color:{argb:yes?'FF166B48':'FF8C3426'}};
+      }
+      sh.autoFilter={from:{row:9,column:1},to:{row:Math.max(10,9+registros.length),column:6}};
+      const footer=11+registros.length;
+      sh.mergeCells('A'+footer+':F'+footer);
+      sh.getCell('A'+footer).value='Total de pessoas inclui o convidado principal. Relatório gerado em '+fmt(new Date().toISOString())+'.';
+      sh.getCell('A'+footer).font={name:'Aptos',italic:true,size:9,color:{argb:'FF6B7280'}};
+      sh.getRow(footer).height=23;
+      sh.pageSetup={paperSize:9,orientation:'landscape',fitToPage:true,fitToWidth:1,fitToHeight:0};
+      const bytes=await wb.xlsx.writeBuffer();
+      saveFile(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fileName('xlsx'));
+      note('Relatório Excel formatado exportado com sucesso.');
+    }catch(err){note('Não foi possível gerar Excel: '+err.message,true)}
     finally{btn.disabled=false}
   }
   async function init() {
