@@ -59,8 +59,8 @@ confirmacao: {
   permitirAlterarResposta: true,
   permitirEditarNome: false,
 
-  permitirAcompanhantes: false,
-  maxAcompanhantes: 0
+  permitirAcompanhantes: true,
+  maxAcompanhantes: 20
 },
 
   // 4. ATIVAR OU DESATIVAR FUNÇÕES
