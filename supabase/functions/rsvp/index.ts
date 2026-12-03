@@ -5,6 +5,7 @@
  * Chaves secretas ficam exclusivamente nas variáveis do Supabase.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2.95.0';
+import { zipSync, strToU8 } from 'npm:fflate@0.8.2';
 
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL') || '';
 function keyFromJson(name: string): string {
@@ -114,45 +115,160 @@ async function enforceRate(req: Request, eventoId: string, action: string) {
 // RESEND_API_KEY e RSVP_EMAIL_FROM são secrets do Supabase, nunca do navegador.
 declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void };
 
-function csvCell(value: unknown): string {
-  let s = String(value ?? '');
-  if (/^[\s\t\r\n]*[=+\-@]/.test(s)) s = "'" + s;
-  return '"' + s.replaceAll('"', '""') + '"';
+
+type RsvpReportEntry = Record<string, unknown>;
+function xmlEscape(value: unknown): string {
+  return String(value ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;')
+    .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;')
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
 }
-function csvBase64(value: string): string {
-  const bytes = new TextEncoder().encode(value);
-  let data = '';
-  for (let i = 0; i < bytes.length; i += 8192) {
-    data += String.fromCharCode(...bytes.subarray(i, i + 8192));
+function xlsxCell(ref: string, value: string | number, style = 0): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return '<c r="' + ref + '" s="' + style + '"><v>' + value + '</v></c>';
   }
-  return btoa(data);
+  return '<c r="' + ref + '" s="' + style + '" t="inlineStr"><is><t xml:space="preserve">' +
+    xmlEscape(value) + '</t></is></c>';
 }
-async function exportCsvForEmail(eventoId: string): Promise<{ base64: string, total: number } | null> {
-  const linhas: Record<string, unknown>[] = [];
-  // Evita anexos excessivos. Se o limite for excedido, ainda manda o aviso sem anexo.
-  for (let offset = 0; offset < 5000; offset += 500) {
-    const { data, error } = await service.from('rsvp_confirmacoes')
-      .select('nome,presente,pessoas,criado_em,atualizado_em')
-      .eq('evento_id', eventoId)
-      .order('criado_em', { ascending: true })
-      .order('id', { ascending: true }).range(offset, offset + 499);
-    if (error) throw error;
-    linhas.push(...(data || []));
-    if (!data || data.length < 500) break;
-    if (offset + 500 >= 5000) return null;
-  }
-  const cab = ['Nome','Confirmou presença','Acompanhantes','Total de pessoas','Criado em','Atualizado em'];
-  const texto = [cab, ...linhas.map(r => [
-    r.nome, r.presente ? 'Sim' : 'Não',
-    r.presente ? Math.max(0, Number(r.pessoas || 0) - 1) : 0,
-    r.pessoas, r.criado_em, r.atualizado_em
-  ])].map(line => line.map(csvCell).join(';')).join('\r\n');
-  return { base64: csvBase64('\uFEFFsep=;\r\n' + texto), total: linhas.length };
+function xlsxDate(value: unknown): number | string {
+  if (!value) return '';
+  const date = new Date(String(value));
+  if (isNaN(date.getTime())) return '';
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'America/Sao_Paulo',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+  const parts = formatter.formatToParts(date);
+  const d: Record<string, number> = {};
+  for (const p of parts) if (p.type !== 'literal') d[p.type] = Number(p.value);
+  if (!d.year || !d.month || !d.day) return '';
+  const utc = Date.UTC(d.year, d.month - 1, d.day, d.hour || 0, d.minute || 0);
+  return utc / 86400000 + 25569;
 }
+function createRsvpWorkbookXlsx(eventName: string, entries: RsvpReportEntry[]): Uint8Array {
+  const yesRows = entries.filter(x => x.presente === true);
+  const people = yesRows.reduce((sum, x) => sum + Number(x.pessoas || 0), 0);
+  const companions = yesRows.reduce((sum, x) => sum + Math.max(0, Number(x.pessoas || 0) - 1), 0);
+  const noCount = entries.length - yesRows.length;
+  const rows: string[] = [];
+  const add = (n: number, height: number, cells: string[]) =>
+    rows.push('<row r="' + n + '" ht="' + height + '" customHeight="1">' + cells.join('') + '</row>');
+  add(1, 38, [xlsxCell('A1','PREMIUM INVITES  |  LISTA DE PRESENÇA',1)]);
+  add(2, 27, [xlsxCell('A2','Evento: ' + String(eventName).slice(0,110),2)]);
+  add(4, 27, [
+    xlsxCell('A4','PESSOAS CONFIRMADAS',3),
+    xlsxCell('C4','ACOMPANHANTES',3),
+    xlsxCell('E4','RESPOSTAS RECEBIDAS',3)
+  ]);
+  add(5, 38, [
+    xlsxCell('A5',people,4),
+    xlsxCell('C5',companions,4),
+    xlsxCell('E5',entries.length,4)
+  ]);
+  add(7, 29, [xlsxCell('A7','CONFIRMAÇÕES DE PRESENÇA  •  NÃO COMPARECERÃO: ' + noCount,5)]);
+  const headers=['NOME COMPLETO','RESPOSTA','ACOMPANHANTES','TOTAL DE PESSOAS','CADASTRADO EM','ATUALIZADO EM'];
+  add(8, 30, headers.map((v, j) => xlsxCell(String.fromCharCode(65+j)+'8',v,6)));
+  entries.forEach((e, i) => {
+    const n = i+9;
+    const yes = e.presente === true;
+    const bgStyle = i % 2 === 0 ? 7 : 8;
+    const numPeople = yes ? Math.max(1, Number(e.pessoas || 1)) : 0;
+    const companionCount = yes ? Math.max(0,numPeople - 1) : 0;
+    add(n,25, [
+      xlsxCell('A'+n, String(e.nome || '').slice(0,180), bgStyle),
+      xlsxCell('B'+n, yes ? 'CONFIRMADO' : 'NÃO COMPARECERÁ', yes ? 9 : 10),
+      xlsxCell('C'+n, companionCount, bgStyle),
+      xlsxCell('D'+n, numPeople, bgStyle),
+      xlsxCell('E'+n, xlsxDate(e.criado_em) as string | number, typeof xlsxDate(e.criado_em)==='number' ? 11: bgStyle),
+      xlsxCell('F'+n, xlsxDate(e.atualizado_em) as string | number, typeof xlsxDate(e.atualizado_em)==='number' ? 11: bgStyle)
+    ]);
+  });
+  const last = 8 + entries.length;
+  const footer=last+2;
+  add(footer,25,[xlsxCell('A'+footer,'O total de pessoas já inclui o convidado principal. Horários: Brasília (UTC-3).',12)]);
+  const merges=['A1:F1','A2:F2','A4:B4','C4:D4','E4:F4','A5:B5','C5:D5','E5:F5','A7:F7','A'+footer+':F'+footer];
+  const sheet='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetViews><sheetView workbookViewId="0"><pane ySplit="8" topLeftCell="A9" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="18"/>' +
+    '<cols><col min="1" max="1" width="38" customWidth="1"/>' +
+    '<col min="2" max="2" width="23" customWidth="1"/>' +
+    '<col min="3" max="3" width="19" customWidth="1"/>' +
+    '<col min="4" max="4" width="21" customWidth="1"/>' +
+    '<col min="5" max="6" width="24" customWidth="1"/></cols>' +
+    '<sheetData>'+rows.join('')+'</sheetData><mergeCells count="'+merges.length+'">' +
+    merges.map(r=>'<mergeCell ref="'+r+'"/>').join('') + '</mergeCells>' +
+    '<autoFilter ref="A8:F'+Math.max(last,9)+'"/>' +
+    '<pageMargins left="0.3" right="0.3" top="0.5" bottom="0.5" header="0.25" footer="0.25"/>' +
+    '<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>';
+  const style='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<numFmts count="1"><numFmt numFmtId="164" formatCode="dd/mm/yyyy hh:mm"/></numFmts>' +
+    '<fonts count="6">'+
+    '<font><sz val="11"/><name val="Aptos"/><color rgb="FF263445"/></font>'+
+    '<font><b/><sz val="17"/><name val="Aptos Display"/><color rgb="FFFFFFFF"/></font>'+
+    '<font><b/><sz val="12"/><name val="Aptos"/><color rgb="FFE8D3A5"/></font>'+
+    '<font><b/><sz val="10"/><name val="Aptos"/><color rgb="FF34445A"/></font>'+
+    '<font><b/><sz val="18"/><name val="Aptos Display"/><color rgb="FF15243C"/></font>'+
+    '<font><b/><sz val="10"/><name val="Aptos"/><color rgb="FFFFFFFF"/></font>'+
+    '</fonts>'+
+    '<fills count="7"><fill><patternFill patternType="none"/></fill>'+
+    '<fill><patternFill patternType="gray125"/></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF15243C"/><bgColor indexed="64"/></patternFill></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF0E7D7"/><bgColor indexed="64"/></patternFill></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFF5F7FA"/><bgColor indexed="64"/></patternFill></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EFF7"/><bgColor indexed="64"/></patternFill></fill>'+
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFDBF2E7"/><bgColor indexed="64"/></patternFill></fill>'+
+    '</fills>'+
+    '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'+
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
+    '<cellXfs count="13">'+
+    '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+ // 0
+    '<xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //1
+    '<xf numFmtId="0" fontId="2" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //2
+    '<xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //3
+    '<xf numFmtId="0" fontId="4" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //4
+    '<xf numFmtId="0" fontId="5" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //5
+    '<xf numFmtId="0" fontId="5" fillId="2" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //6
+    '<xf numFmtId="0" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1"/>'+ //7
+    '<xf numFmtId="0" fontId="0" fillId="5" borderId="0" xfId="0" applyFill="1"/>'+ //8
+    '<xf numFmtId="0" fontId="3" fillId="6" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //9
+    '<xf numFmtId="0" fontId="3" fillId="3" borderId="0" xfId="0" applyFill="1" applyFont="1"/>'+ //10
+    '<xf numFmtId="164" fontId="0" fillId="4" borderId="0" xfId="0" applyFill="1" applyNumberFormat="1"/>'+ //11
+    '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'+ //12
+    '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  const parts='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+    '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+    '<Default Extension="xml" ContentType="application/xml"/>'+
+    '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'+
+    '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'+
+    '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+
+    '</Types>';
+  const rootRel='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>';
+  const wb='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'+
+    '<bookViews><workbookView/></bookViews><sheets><sheet name="Presenças" sheetId="1" r:id="rId1"/></sheets></workbook>';
+  const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+    '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+    '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'+
+    '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>';
+  return zipSync({
+    '[Content_Types].xml':strToU8(parts),
+    '_rels/.rels':strToU8(rootRel),
+    'xl/workbook.xml':strToU8(wb),
+    'xl/_rels/workbook.xml.rels':strToU8(rels),
+    'xl/worksheets/sheet1.xml':strToU8(sheet),
+    'xl/styles.xml':strToU8(style)
+  }, {level:6});
+}
+
 async function notifyEmail(eventoId: string, registro: Record<string, unknown>, acao: 'registrar' | 'alterar'): Promise<void> {
   try {
     const { data: config, error: cfgError } = await service.from('rsvp_email_config')
-      .select('ativo,destinatario,nome_evento,anexar_lista_csv').eq('evento_id', eventoId).maybeSingle();
+      .select('ativo,destinatario,nome_evento,anexar_lista_excel').eq('evento_id', eventoId).maybeSingle();
     if (cfgError) throw cfgError;
     if (!config?.ativo || !config.destinatario) return;
     const apiKey = Deno.env.get('RESEND_API_KEY') || '';
@@ -181,16 +297,32 @@ async function notifyEmail(eventoId: string, registro: Record<string, unknown>, 
       subject: resumo + ' | ' + evento,
       text: linhas.join('\n')
     };
-    if (config.anexar_lista_csv) {
-      const arquivo = await exportCsvForEmail(eventoId);
-      if (arquivo) {
+    if (config.anexar_lista_excel) {
+      const rows: Record<string,unknown>[] = [];
+      let limitExceeded = false;
+      for (let offset = 0; offset < 5000; offset += 500) {
+        const { data, error } = await service.from('rsvp_confirmacoes')
+          .select('nome,presente,pessoas,criado_em,atualizado_em')
+          .eq('evento_id', eventoId).order('criado_em', { ascending: true })
+          .order('id', { ascending: true }).range(offset, offset + 499);
+        if (error) throw error;
+        rows.push(...(data || []));
+        if (!data || data.length < 500) break;
+        if (offset + 500 >= 5000) limitExceeded = true;
+      }
+      if (!limitExceeded) {
+        const bytes = createRsvpWorkbookXlsx(evento, rows);
+        let binary = '';
+        for (let i=0;i<bytes.length;i+=8192) {
+          binary += String.fromCharCode(...bytes.subarray(i,i+8192));
+        }
         body.attachments = [{
-          filename: 'lista-presenca-' + eventoId + '.csv',
-          content: arquivo.base64,
-          content_type: 'text/csv'
+          filename: 'lista-de-presenca-' + eventoId + '.xlsx',
+          content: btoa(binary),
+          content_type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
         }];
       } else {
-        body.text += '\n\nA lista excede o limite para anexo automático. Use o painel privado.';
+        body.text += '\n\nA lista excede o limite de anexo (5.000 registros). Baixe o Excel pelo painel privado.';
       }
     }
     const idempotency = await sha256(eventoId + ':' + acao + ':' + String(registro.id) + ':' + String(registro.atualizado_em));
