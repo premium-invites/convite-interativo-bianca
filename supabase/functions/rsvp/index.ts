@@ -79,6 +79,20 @@ async function authorizeOwner(request: Request, eventoId: string) {
   if (allowError) throw new Error('Falha na autorização da cliente');
   return Boolean(allowed);
 }
+// Acesso por link privado. A chave bruta nunca é armazenada no banco,
+ // nem fica exposta nos arquivos públicos do GitHub.
+async function authorizePrivatePanel(token: unknown, eventoId: string): Promise<boolean> {
+  if (typeof token !== 'string' || !tokenPattern.test(token)) return false;
+  const tokenHash = await sha256('painel:' + eventoId + ':' + token);
+  const { data, error } = await service.from('rsvp_links_painel')
+    .select('ativo')
+    .eq('evento_id', eventoId)
+    .eq('token_hash', tokenHash)
+    .maybeSingle();
+  if (error) throw new Error('Falha ao validar acesso ao painel');
+  return data?.ativo === true;
+}
+
 async function enforceRate(req: Request, eventoId: string, action: string) {
   // O endereço não é armazenado: usa-se somente um hash com segredo do servidor.
   const ip = (req.headers.get('cf-connecting-ip') || req.headers.get('x-forwarded-for') || '')
@@ -94,6 +108,117 @@ async function enforceRate(req: Request, eventoId: string, action: string) {
   });
   if (error) throw new Error('Não foi possível validar o limite de solicitações');
   return data === true;
+}
+
+// Notificações opcionais. Configuração por evento permanece no banco protegido.
+// RESEND_API_KEY e RSVP_EMAIL_FROM são secrets do Supabase, nunca do navegador.
+declare const EdgeRuntime: { waitUntil(task: Promise<unknown>): void };
+
+function csvCell(value: unknown): string {
+  let s = String(value ?? '');
+  if (/^[\s\t\r\n]*[=+\-@]/.test(s)) s = "'" + s;
+  return '"' + s.replaceAll('"', '""') + '"';
+}
+function csvBase64(value: string): string {
+  const bytes = new TextEncoder().encode(value);
+  let data = '';
+  for (let i = 0; i < bytes.length; i += 8192) {
+    data += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  }
+  return btoa(data);
+}
+async function exportCsvForEmail(eventoId: string): Promise<{ base64: string, total: number } | null> {
+  const linhas: Record<string, unknown>[] = [];
+  // Evita anexos excessivos. Se o limite for excedido, ainda manda o aviso sem anexo.
+  for (let offset = 0; offset < 5000; offset += 500) {
+    const { data, error } = await service.from('rsvp_confirmacoes')
+      .select('nome,presente,pessoas,criado_em,atualizado_em')
+      .eq('evento_id', eventoId)
+      .order('criado_em', { ascending: true })
+      .order('id', { ascending: true }).range(offset, offset + 499);
+    if (error) throw error;
+    linhas.push(...(data || []));
+    if (!data || data.length < 500) break;
+    if (offset + 500 >= 5000) return null;
+  }
+  const cab = ['Nome','Confirmou presença','Acompanhantes','Total de pessoas','Criado em','Atualizado em'];
+  const texto = [cab, ...linhas.map(r => [
+    r.nome, r.presente ? 'Sim' : 'Não',
+    r.presente ? Math.max(0, Number(r.pessoas || 0) - 1) : 0,
+    r.pessoas, r.criado_em, r.atualizado_em
+  ])].map(line => line.map(csvCell).join(';')).join('\r\n');
+  return { base64: csvBase64('\uFEFFsep=;\r\n' + texto), total: linhas.length };
+}
+async function notifyEmail(eventoId: string, registro: Record<string, unknown>, acao: 'registrar' | 'alterar'): Promise<void> {
+  try {
+    const { data: config, error: cfgError } = await service.from('rsvp_email_config')
+      .select('ativo,destinatario,nome_evento,anexar_lista_csv').eq('evento_id', eventoId).maybeSingle();
+    if (cfgError) throw cfgError;
+    if (!config?.ativo || !config.destinatario) return;
+    const apiKey = Deno.env.get('RESEND_API_KEY') || '';
+    const sender = Deno.env.get('RSVP_EMAIL_FROM') || '';
+    if (!apiKey || !sender) {
+      console.error('RSVP: e-mail ativado sem RESEND_API_KEY ou RSVP_EMAIL_FROM');
+      return;
+    }
+    const evento = String(config.nome_evento || eventoId).slice(0,100);
+    const nome = String(registro.nome || '').slice(0,90);
+    const presente = Boolean(registro.presente);
+    const pessoas = presente ? Number(registro.pessoas || 1) : 0;
+    const resumo = acao === 'registrar' ? 'Nova confirmação recebida' : 'Resposta atualizada';
+    const linhas = [
+      resumo + ' — ' + evento, '',
+      'Convidado: ' + nome,
+      'Resposta: ' + (presente ? 'Vou participar' : 'Não poderei participar'),
+      'Acompanhantes: ' + (presente ? Math.max(0, pessoas - 1) : 0),
+      'Total de pessoas deste registro: ' + pessoas,
+      'Atualizado em: ' + String(registro.atualizado_em || new Date().toISOString()),
+      '',
+      'Mensagem automática do Premium Invites Studio.'
+    ];
+    const body: Record<string, unknown> = {
+      from: sender, to: [config.destinatario],
+      subject: resumo + ' | ' + evento,
+      text: linhas.join('\n')
+    };
+    if (config.anexar_lista_csv) {
+      const arquivo = await exportCsvForEmail(eventoId);
+      if (arquivo) {
+        body.attachments = [{
+          filename: 'lista-presenca-' + eventoId + '.csv',
+          content: arquivo.base64,
+          content_type: 'text/csv'
+        }];
+      } else {
+        body.text += '\n\nA lista excede o limite para anexo automático. Use o painel privado.';
+      }
+    }
+    const idempotency = await sha256(eventoId + ':' + acao + ':' + String(registro.id) + ':' + String(registro.atualizado_em));
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + apiKey,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'rsvp-' + idempotency
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000)
+    });
+    if (!response.ok) {
+      console.error('RSVP: serviço de e-mail recusou envio (HTTP ' + response.status + ')');
+    }
+  } catch (err) {
+    console.error('RSVP: notificação por e-mail falhou:', err instanceof Error ? err.message : String(err));
+  }
+}
+function scheduleEmail(eventoId: string, registro: Record<string, unknown>, acao: 'registrar' | 'alterar') {
+  const job = notifyEmail(eventoId, registro, acao);
+  if (typeof EdgeRuntime !== 'undefined' && typeof EdgeRuntime.waitUntil === 'function') {
+    EdgeRuntime.waitUntil(job);
+  } else {
+    // Fallback para execução local; não afeta o registro salvo.
+    void job;
+  }
 }
 
 Deno.serve(async (req: Request) => {
@@ -113,9 +238,19 @@ Deno.serve(async (req: Request) => {
     if (typeof action !== 'string' || !actionNames.has(action) ||
         typeof eventoId !== 'string' || !eventPattern.test(eventoId)) return fail('Ação ou evento inválido.');
 
-    // Consultas completas só podem acontecer APÓS autenticação e autorização.
+    // Se o evento tem um link privado cadastrado, SOMENTE o link autoriza a lista.
+    // O modo legado por e-mail continua existindo apenas para eventos sem link.
     if (action === 'listar') {
-      if (!(await authorizeOwner(req, eventoId))) return fail('Acesso não autorizado à lista.', 403);
+      const { data: privateLink, error: linkError } = await service
+        .from('rsvp_links_painel').select('evento_id')
+        .eq('evento_id', eventoId).maybeSingle();
+      if (linkError) throw linkError;
+      if (privateLink) {
+        if (!(await authorizePrivatePanel(body.painelToken, eventoId)))
+          return fail('Link privado inválido ou revogado.', 403);
+      } else if (!(await authorizeOwner(req, eventoId))) {
+        return fail('Acesso não autorizado à lista.', 403);
+      }
       const { data: evento, error: eventError } = await service.from('rsvp_eventos')
         .select('evento_id').eq('evento_id', eventoId).maybeSingle();
       if (eventError) throw eventError;
@@ -164,24 +299,28 @@ Deno.serve(async (req: Request) => {
         return fail('Nome inválido. Informe entre 2 e 90 caracteres.');
       const { data: saved, error } = await service.from('rsvp_confirmacoes')
         .insert({ evento_id: eventoId, token_hash: hash, nome, presente: body.presente, pessoas })
-        .select('nome,presente,pessoas,criado_em,atualizado_em').single();
+        .select('id,nome,presente,pessoas,criado_em,atualizado_em').single();
       if (error?.code === '23505') {
         // Em caso de clique duplo, o primeiro registro permanece íntegro.
         return fail('Você já possui uma confirmação neste navegador. Abra novamente para consultar.', 409);
       }
       if (error) throw error;
+      scheduleEmail(eventoId, saved as Record<string, unknown>, 'registrar');
       return answer({ registro: toPublic(saved) }, 201);
     }
 
     if (action === 'alterar') {
       if (!existing) return fail('Não foi encontrada confirmação neste navegador.', 404);
       if (!evento.permitir_alterar) return fail('Este evento não permite alterar a resposta.', 403);
+      if (existing.presente === body.presente && Number(existing.pessoas) === pessoas)
+        return answer({ registro: toPublic(existing) });
       // Nome é imutável. A atualização só altera presença/quantidade.
       const { data: saved, error } = await service.from('rsvp_confirmacoes')
         .update({ presente: body.presente, pessoas, atualizado_em: new Date().toISOString() })
         .eq('id', existing.id).eq('evento_id', eventoId).eq('token_hash', hash)
-        .select('nome,presente,pessoas,criado_em,atualizado_em').single();
+        .select('id,nome,presente,pessoas,criado_em,atualizado_em').single();
       if (error) throw error;
+      scheduleEmail(eventoId, saved as Record<string, unknown>, 'alterar');
       return answer({ registro: toPublic(saved) });
     }
     return fail('Ação desconhecida.');
