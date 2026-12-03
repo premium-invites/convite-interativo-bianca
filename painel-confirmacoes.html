@@ -82,8 +82,8 @@
     <p class="fine">Os downloads consultam a lista novamente e incluem todos os registros, independentemente dos filtros visuais.</p>
     <div class="table-wrap">
       <table>
-        <thead><tr><th>Nome</th><th>Resposta</th><th>Pessoas</th><th>Registrado em</th><th>Alterado em</th></tr></thead>
-        <tbody id="rows"><tr><td colspan="5">Nenhum registro consultado.</td></tr></tbody>
+        <thead><tr><th>Nome</th><th>Resposta</th><th>Acompanhantes</th><th>Total de pessoas</th><th>Registrado em</th><th>Alterado em</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6">Nenhum registro consultado.</td></tr></tbody>
       </table>
     </div>
   </section>
@@ -157,11 +157,11 @@
     table.replaceChildren();
     if (!visible.length) {
       const tr=document.createElement('tr'),td=document.createElement('td');
-      td.colSpan=5;td.textContent='Nenhuma resposta encontrada.';tr.append(td);table.append(tr);
+      td.colSpan=6;td.textContent='Nenhuma resposta encontrada.';tr.append(td);table.append(tr);
     }
     for (const r of visible) {
       const tr = document.createElement('tr');
-      for (const value of [r.nome,r.presente?'Confirmado':'Não irá',r.pessoas,fmt(r.criado_em),fmt(r.atualizado_em)]) {
+      for (const value of [r.nome,r.presente?'Confirmado':'Não irá',r.presente?Math.max(0,Number(r.pessoas||0)-1):0,r.pessoas,fmt(r.criado_em),fmt(r.atualizado_em)]) {
         const td=document.createElement('td');
         td.textContent=String(value ?? '');
         tr.append(td);
@@ -174,7 +174,7 @@
     $('totalsAll').textContent = String(registros.length);
   }
   function rowsForExport() {
-    return registros.map(r => [r.nome, r.presente?'Sim':'Não', r.pessoas,fmt(r.criado_em),fmt(r.atualizado_em)]);
+    return registros.map(r => [r.nome, r.presente?'Sim':'Não', r.presente?Math.max(0,Number(r.pessoas||0)-1):0, r.pessoas,fmt(r.criado_em),fmt(r.atualizado_em)]);
   }
   function saveFile(blob,name) {
     const href=URL.createObjectURL(blob),a=document.createElement('a');
@@ -191,7 +191,7 @@
     return '"'+str.replaceAll('"','""')+'"';
   }
   function exportCSV() {
-    const columns=['Nome','Confirmou presença','Número de pessoas','Criado em','Atualizado em'];
+    const columns=['Nome','Confirmou presença','Acompanhantes','Número total de pessoas','Criado em','Atualizado em'];
     const lines=[columns,...rowsForExport()].map(row=>row.map(csvSafe).join(';'));
     saveFile(new Blob(['\uFEFFsep=;\r\n'+lines.join('\r\n')],{type:'text/csv;charset=utf-8'}),fileName('csv'));
   }
@@ -201,12 +201,12 @@
     try {
       const workbook=new window.ExcelJS.Workbook(),sheet=workbook.addWorksheet('Presenças');
       sheet.columns=[{header:'Nome',key:'nome',width:34},{header:'Confirmou presença',key:'status',width:23},
-        {header:'Número de pessoas',key:'pessoas',width:22},{header:'Criado em',key:'criado',width:22},
+        {header:'Acompanhantes',key:'acompanhantes',width:20},{header:'Total de pessoas',key:'pessoas',width:22},{header:'Criado em',key:'criado',width:22},
         {header:'Atualizado em',key:'atualizado',width:22}];
       for (const r of rowsForExport()) sheet.addRow(r);
       sheet.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};
       sheet.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF223451'}};
-      sheet.autoFilter={from:'A1',to:'E1'};
+      sheet.autoFilter={from:'A1',to:'F1'};
       const buffer=await workbook.xlsx.writeBuffer();
       saveFile(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),fileName('xlsx'));
       note('Planilha Excel exportada.');
